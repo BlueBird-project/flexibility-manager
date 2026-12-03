@@ -59,6 +59,12 @@ A request that still sends `prices` explicitly always uses those, regardless of 
 useful for testing without a live TM. This needs the Trading Manager stack
 (`trading-manager-main`) running separately; it is not part of this repo.
 
+**Container timezone matters when fetching.** `timestamp` is naive local wall-clock (see below),
+and matching that against the TM's UTC epoch timestamps depends on the container's own OS
+timezone. `Dockerfile.mpc` pins `TZ=Europe/Brussels` (with `tzdata` installed) for exactly this
+reason — running the image with that stripped or overridden shifts every fetched price by the
+local UTC offset (1h in winter, 2h in summer CEST).
+
 ## API
 
 ### `GET /health`
@@ -105,8 +111,8 @@ fetches them from the Trading Manager instead of requiring the caller to supply 
 |---|---|
 | `timestamp` | Local wall-clock time of the interval being decided (same convention as the prices). It need **not** be on a 15-minute boundary: a call at 10:38 plans and decides the 10:38–10:45 remainder exactly, so you can trigger on a car arriving as well as on the tick. |
 | `stations` | One entry per station you want a decision for. Any integer `station_id`. A `present: 0` station may omit the rest. |
-| `stations[].remaining_kwh` | Energy the EV still needs, from telemetry. |
-| `stations[].hours_to_departure` | Time until it leaves, as declared by the driver. |
+| `stations[].remaining_kwh` | Energy the EV still needs, from telemetry. Required when `present: 1`. |
+| `stations[].hours_to_departure` | Time until it leaves, as declared by the driver. Required when `present: 1`. |
 | `stations[].max_power_kw` | Optional per-station charging power; defaults to `power_kw` from `/health`. |
 | `prices` | €/kWh, consecutive **quarter-hour** values starting at `timestamp`, exactly `prices_required` of them. Belgian day-ahead prices are hourly — repeat each hourly value 4×. Beyond the supplied window the last price is held flat. Optional if `PRICE_API_BASE` is set — the service fetches them itself. |
 | `pv_forecast` | kWh of solar available for EV charging per quarter-hour, same length and convention, required when `/health` reports `has_pv: true` and rejected otherwise. For the **building-load** setup send production **minus** consumption, floored at 0 — that is the only difference between EV+PV and EV+PV+load. Beyond the supplied window solar is assumed 0. |
@@ -126,8 +132,9 @@ fetches them from the Trading Manager instead of requiring the caller to supply 
 A station reported `present: 0`, or one that needs no more energy, always comes back `charge: 0`.
 
 **Errors** are `400` with `{"error": "..."}` for anything wrong with the request (wrong array
-length, unparseable timestamp, missing or unexpected `pv_forecast`, malformed JSON) and `500` for
-anything unexpected (logged with a traceback). A bad request never takes the process down.
+length, unparseable timestamp, missing or unexpected `pv_forecast`, a `present: 1` station missing
+`remaining_kwh`/`hours_to_departure`, malformed JSON) and `500` for anything unexpected (logged
+with a traceback). A bad request never takes the process down.
 
 ## Design notes
 

@@ -120,9 +120,13 @@ class MpcBundle:
             ids.append(sid)
             if not bool(st.get("present", False)):
                 continue
+            missing = [k for k in ("remaining_kwh", "hours_to_departure") if k not in st]
+            if missing:
+                raise StateBuilderError(
+                    f"station_id {sid}: present station is missing {', '.join(missing)}")
             try:
-                remaining = float(st.get("remaining_kwh", 0.0))
-                hours_left = float(st.get("hours_to_departure", 0.0))
+                remaining = float(st["remaining_kwh"])
+                hours_left = float(st["hours_to_departure"])
                 power = float(st.get("max_power_kw", self.default_power_kw))
             except (TypeError, ValueError):
                 raise StateBuilderError(
@@ -178,13 +182,20 @@ class MpcBundle:
         """EUR/kWh per 15-min slot in [start, end), fetched from the Trading Manager.
 
         Mirrors EWH_EV_charging_BC7/run_mpc_service.py's fetch_prices(): the TM's `ts` is the END
-        of each quarter hour; sequence 1 wins when two sequences cover the same slot. A slot the
+        of the quarter hour(s) a row covers (`isp_len` of them, all at that row's price - the TM
+        merges consecutive quarters that share a price into one row instead of sending `isp_len`
+        separate ones); sequence 1 wins when two sequences cover the same slot. A slot the
         day-ahead market hasn't published yet gets the price of the same quarter hour on the most
         recent earlier day that has one (up to 7 days back).
 
-        ponytail: treats `start`/`end` as naive-but-UTC, same convention as the rest of this
-        service ("no timezone conversion is applied"); a deployment spanning multiple timezones
-        needs real tz-awareness here.
+        `start`/`end` are naive local wall-clock, same convention as the rest of this service;
+        `datetime.timestamp()`/`fromtimestamp()` resolve that against the container's OS
+        timezone, so Dockerfile.mpc pins `TZ=Europe/Brussels` (+ tzdata) — without it the
+        container defaults to UTC and every price read is off by the local UTC offset
+        (1h winter, 2h summer CEST).
+
+        ponytail: a deployment spanning multiple timezones needs real tz-aware datetimes
+        instead of relying on the container's single OS timezone.
         """
         if not self.price_api_base:
             raise StateBuilderError(
@@ -200,9 +211,16 @@ class MpcBundle:
         for r in response.json():
             if r.get("ts") is None or r.get("cost") is None:
                 continue
-            slot = datetime.fromtimestamp(int(r["ts"]) / 1000) - SLOT
-            if str(r.get("sequence")) == "1" or slot not in known:
-                known[slot] = float(r["cost"]) / 1000.0  # EUR/MWh -> EUR/kWh
+            end = datetime.fromtimestamp(int(r["ts"]) / 1000)
+            price = float(r["cost"]) / 1000.0  # EUR/MWh -> EUR/kWh
+            is_seq1 = str(r.get("sequence")) == "1"
+            # isp_len > 1: this one row's price covers several consecutive quarter hours,
+            # ending at `ts` (not just the last one) - fill all of them, or the earlier
+            # quarters silently fall back to the stale-price lookup below.
+            for k in range(int(r.get("isp_len") or 1)):
+                slot = end - (k + 1) * SLOT
+                if is_seq1 or slot not in known:
+                    known[slot] = price
 
         prices, t = {}, start
         while t < end:

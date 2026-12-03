@@ -18,6 +18,13 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# Timestamps everywhere in this service are naive, local wall-clock (see service/README.md).
+# tzdata gives the container the zoneinfo it needs to interpret/produce them as Belgian time
+# (including DST) instead of defaulting to UTC, which is what made _fetch_prices read the
+# wrong quarter-hour from the Trading Manager.
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata && rm -rf /var/lib/apt/lists/*
+ENV TZ=Europe/Brussels
+
 # MILP modelling + the HiGHS solver, plus requests for fetching prices from the Trading Manager
 # when a request omits 'prices'. No torch: the MPC path never imports it.
 RUN pip install --no-cache-dir "pulp>=4.0" "highspy>=1.7" "requests>=2.31"
