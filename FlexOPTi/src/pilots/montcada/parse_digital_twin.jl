@@ -247,17 +247,23 @@ function parse_digital_twin(::Montcada, o::O, json_path::String)::Dict{String, A
     last_end   = TimeZones.ZonedDateTime(parsed_data["TransformedInputsTemperature"][datetime_index]["end"  ])
     parsed_data["LastStartDateTime"] = last_start 
     parsed_data["LastEndDateTime"  ] = last_end
-    Δt = (last_end - last_start)
+    # DT step = spacing between two consecutive rows ("end" - "start" can be a longer window)
+    rows       = parsed_data["TransformedInputsTemperature"]
+    next_index = datetime_index < length(rows) ? datetime_index + 1 : datetime_index - 1
+    next_start = TimeZones.ZonedDateTime(rows[next_index]["start"])
+    Δt = abs(next_start - last_start)
     Δt = Millisecond(Δt) / Millisecond(Hour(1))
     parsed_data["DeltaTimeInHours"] = Δt
+    Δt_o = o.Δt
+    o.Δt = Δt * 3600 # MPC step [s] = DT step, so that the market prices are aligned on it
     parsed_data["NumberRooms"] = length(parsed_data["CoefsTempCoolingRowNames"])
 
     # Parse the lags used in the model 
     collected_lags = collect_lags(parsed_data["CoefsTempHeatingColNames"])
     parsed_data["CollectedLags"] = collected_lags
 
-    @info "Next time step interval : [$last_start - $last_end];"
-    @info "Using Δt = $(Δt) h."
+    @info "Next time step interval: [$last_start - $last_end]. MPC step = DT step = $(Δt) h" *
+          (Δt_o == o.Δt ? "." : " (Δt = $(Δt_o) s overridden).")
 
     return parsed_data
 
