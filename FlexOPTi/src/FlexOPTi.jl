@@ -23,6 +23,7 @@ using LinearAlgebra
 using Random
 using Logging, LoggingExtras
 using Dates, TimeZones
+import DataFrames          # Karno pilot: qualified names only (DataFrames.DataFrame, DataFrames.nrow)
 
 # Global
 
@@ -49,6 +50,10 @@ include(joinpath(@__DIR__, "pilots", "montcada", "Montcada.jl"))
 
 # EWH specific
 include(joinpath(@__DIR__, "pilots", "ewh", "Ewh.jl"))
+
+# Karno specific (its own modules KarnoPlantModel and KarnoMPC: StaticArrays, ForwardDiff, DiffResults, Ipopt,
+# LowLevelParticleFilters, Statistics)
+include(joinpath(@__DIR__, "pilots", "karno", "Karno.jl"))
 
 # API
 export optimize , # Core MPC function 

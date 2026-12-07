@@ -447,3 +447,11 @@ forecasting/Prefect Pipelines/fast_objects
 
 # Compressed 
 **.tar
+
+## Pilots
+# Karno
+dt/Karno/results/*
+dt/Karno/notebooks/*
+dt/Karno/figures/*
+dt/Karno/data/*
+
