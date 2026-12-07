@@ -14,25 +14,6 @@ Reorders a list of labels and their associated values according to the numeric i
 # Description
 Sorts labels by the numeric index and optional lag, and reorders the corresponding values. Useful for maintaining consistent column/row ordering in MPC matrices.
 """
-function reorder_labels_old(labels, values)
-
-    function parse_generic_label(label)
-        m = match(r"(.+?)_(\d+)(?:_l(\d+))?$", label)
-        mainnum = parse(Int, m.captures[2])
-        level   = isnothing(m.captures[3]) ? 0 : parse(Int, m.captures[3])
-        return mainnum, level
-    end
-
-    order = sortperm(labels; by = lbl -> parse_generic_label(lbl))
-
-    if isnothing(value)
-        return labels[order], nothing
-    else
-        return labels[order], values[order]
-    end
-end
-
-
 function reorder_labels(labels, values)
 
     function parse_generic_label(label)

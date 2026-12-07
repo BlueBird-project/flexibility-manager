@@ -30,41 +30,6 @@ end
 
 
 """
-    Deprecated
-"""
-function super_batch(o::O,
-                     digital_twin::Dict{String, Any},
-                     sensors::Vector{Dict{String, Any}},
-                     forecast_json::Dict{String, Any})::BatchDynamics
-
-    op_modes = o.op_modes
-    nmodes   = length(op_modes)
-
-    M = Vector{Matrix{Float64}}(undef, nmodes) 
-    Ξ = Vector{Matrix{Float64}}(undef, nmodes) 
-    Ψ = Vector{Matrix{Float64}}(undef, nmodes) 
-    local ξ1, Δ 
-
-    for (ii, op_mode) in enumerate(op_modes)
-        batch = build_batch(o, digital_twin, sensors, forecast_json; op_mode=op_mode)
-
-        M[ii] = batch.M  
-        Ξ[ii] = batch.Ξ
-        Ψ[ii] = batch.Ψ 
-        ξ1    = batch.ξ1
-        Δ     = batch.Δ 
-    end
-
-    M = cat(M...; dims=(1,2)) # Block diagonal
-    Ξ = cat(Ξ...; dims= 1   ) # Block 
-    Ψ = cat(Ψ...; dims= 1   ) # Block 
-
-    return BatchDynamics(M, Ξ, Ψ, ξ1, Δ)
-
-end
-
-
-"""
     Transform a MIMO ARX model over a horizon Hu in a batch static evolution
 
     X  = M ⋅ ξk + Ξ ⋅ U + Ψ ⋅ Δ
