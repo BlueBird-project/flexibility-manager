@@ -53,6 +53,7 @@ const pilot = FlexOPTi.Ewh()
 o = FlexOPTi.O(
     Hu,                                            # Hu
     Δt_s,                                          # Δt [s]
+    Hu * Δt_s / 3600,                              # T [h]
     false,                                         # init_condition
     pilot,                                         # pilot
     "warn",                                        # loglevel  (suppress per-solve noise)

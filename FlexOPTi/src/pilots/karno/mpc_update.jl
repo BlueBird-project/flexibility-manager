@@ -11,7 +11,7 @@
 # When no NLP converges, the setpoints are handed back to the site's default control law (parse_output.jl).
 #
 # The warm start needs the last step's plan: FlexOPTi's `optimize` is one call per step, so the caller passes the last
-# output as `oy_prev` (with `o.warm_start = true`); it is used when it was made exactly one write period before.
+# output as `optimize(...; oy_prev, warm_start = true)`; it is used when it was made exactly one write period before.
 #
 # Sections: 1. settings   2. the forecast of the horizon   3. the warm start   4. mpc_update
 
@@ -37,9 +37,10 @@ end
 
 ## 2. The forecast of the horizon
 """
-    horizon_forecast(o, ox, settings, t_state) -> KarnoMPC.Forecast
+    horizon_forecast(o, ox, settings, t_state) -> (forecast::KarnoMPC.Forecast, t_first::DateTime)
 
-The forecast of the horizon on the controller's 15-min grid, from the block that contains the state's time `t_state`:
+The forecast of the horizon on the controller's 15-min grid, from the block that contains the state's time `t_state`
+(the step time; `t_first` is the start of that block):
 - q, T_r, V_dist, T_air: the forecasting engine (`forecast_blocks`)
 - price [€/kWh]: FlexOPTi's prices (`ox.prices`, EUR/Wh per MPC step of `o.Δt` from the step time), each held over the
   15-min blocks of its step
@@ -59,10 +60,11 @@ function horizon_forecast(o::O, ox::OX, settings::KarnoMPC.MPCSettings, t_state:
     end
     price = [1000 * ox.prices[div(b - 1, blocks_per_step) + 1] for b in 1:n]
 
-    return KarnoMPC.Forecast(q = fb.q, T_r = fb.T_r, V_dist = fb.V_dist, T_air = fb.T_air, T_src = fill(held.T_src, n),
-                             price = price, geo = fill(held.geo, n), avail_A = fill(held.avail_A, n),
-                             avail_G = fill(held.avail_G, n), SP_stock = fill(c[:SP_stock_plc], n),
-                             SP_PAC = fill(c[:SP_PAC_plc], n))
+    forecast = KarnoMPC.Forecast(q = fb.q, T_r = fb.T_r, V_dist = fb.V_dist, T_air = fb.T_air,
+                                 T_src = fill(held.T_src, n), price = price, geo = fill(held.geo, n),
+                                 avail_A = fill(held.avail_A, n), avail_G = fill(held.avail_G, n),
+                                 SP_stock = fill(c[:SP_stock_plc], n), SP_PAC = fill(c[:SP_PAC_plc], n))
+    return (forecast = forecast, t_first = fb.t_first)
 end
 
 
@@ -97,10 +99,11 @@ One step of the Karno controller (see the file header) from the inputs `ox` of F
 `build_dynamics`). Gives:
 - `:SP_stock`, `:SP_PAC`: the setpoints for the coming write period [°C]; `:hand_back`: no converged plan, the site's
   default control law takes over (the setpoints are not written)
-- `:valid_from`, `:valid_until`: their validity (the state's time + `setpoint_validity` write periods)
+- `:valid_from`, `:valid_until`: their validity (the step time + `setpoint_validity` write periods)
 - `:OPT_status` ("LOCALLY_SOLVED" or "NO_CONVERGED_PLAN"), `:OPT_cost` (electricity cost of the plan, its own model
   [€]), `:OPT_objective` (the plan's score [€]), `:OPT_gap` (NaN: an NLP has no gap)
-- `:plan`, `:plan_time`: the plan (a KarnoMPC.Schedule from the state's time), for the next step's warm start
+- `:plan`, `:plan_time`: the plan (a KarnoMPC.Schedule from the step time), for the next step's warm start
+- `:forecast_start`: the start of the first forecast block of the plan (the block that contains the step time)
 - `:charges`, `:solves`, `:out_of_time`, `:warm_start`, `:step_time` [s], `:T_top_measured`, `:T_top_filtered`: for the
   log (`:out_of_time`: the step's time budget stopped the sweep)
 - `:o`, `:ox`: FlexOPTi's options and inputs
@@ -109,7 +112,7 @@ function mpc_update(::Karno, o::O, ox::OX, oy_prev::Union{Dict{Symbol,Any},Nothi
     c        = ox.constraints
     dyn      = ox.dynamics
     settings = controller_settings(o, c)
-    fc       = horizon_forecast(o, ox, settings, dyn.time)
+    fc, forecast_start = horizon_forecast(o, ox, settings, dyn.time)
 
     # -- The controller step --
     mpc  = KarnoMPC.MPC(dyn.plant; settings)
@@ -131,6 +134,7 @@ function mpc_update(::Karno, o::O, ox::OX, oy_prev::Union{Dict{Symbol,Any},Nothi
                             :OPT_gap        => NaN,
                             :plan           => out.plan,
                             :plan_time      => dyn.time,
+                            :forecast_start => forecast_start,
                             :charges        => KarnoMPC.n_charges(out.plan),
                             :solves         => length(out.runs),
                             :out_of_time    => out.out_of_time,

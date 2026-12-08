@@ -70,7 +70,8 @@ The optimization problem is solved using the selected solver,
 and structured results are returned for downstream analysis,
 logging, or actuation.
 """
-function mpc_update(::Montcada, o::O, ox::OX)::Dict{Symbol, Any}
+function mpc_update(::Montcada, o::O, ox::OX,
+                    oy_prev::Union{Dict{Symbol,Any}, Nothing} = nothing)::Dict{Symbol, Any}
 
     digital_twin  = ox.digital_twin
     sensors_json  = ox.sensors

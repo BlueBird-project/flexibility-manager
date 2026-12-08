@@ -46,9 +46,9 @@ oy = FlexOPTi.optimize(
     sensors_file,
     forecast_file;
     pilot          = "Montcada",   # required — "Montcada" or "Ewh" (case-sensitive)
-    Hu             = 4,            # control horizon (future timesteps)
+    T              = 1.0,          # control horizon [h] → Hu = T⋅3600/Δt = 4 steps of 900 s
     solver         = "HiGHS",      # "HiGHS" (default) or "Gurobi"
-    market_country = nothing,      # nothing → dummy 1.0 EUR/kWh price
+    market_country = nothing,      # nothing → dummy 0.1 EUR/kWh price
 )
 ```
 
@@ -71,7 +71,7 @@ Two keys carry the full run context:
 
 | key | contents |
 |---|---|
-| `oy[:o]` | the resolved options `O` (`Hu`, `Δt`, `solver`, `pilot`, prices config, …) |
+| `oy[:o]` | the resolved options `O` (`T`, `Hu`, `Δt`, `solver`, `pilot`, prices config, …) |
 | `oy[:ox]` | the inputs `OX` (digital twin, sensors, forecasts, constraints, dynamics, prices) |
 
 ```julia
@@ -134,9 +134,9 @@ oy = optimize(
     sensors_file   = "path/to/sensors.json",       # current measurements / initial conditions
     forecast_file  = "path/to/forecasts.json",     # disturbance predictions (weather, occupancy...)
     pilot          = "Montcada",                   # required — "Montcada" or "Ewh" (case-sensitive)
-    Hu             = 24,                           # control horizon (future timesteps)
+    T              = 6.0,                          # control horizon [h] (24 steps of 900 s)
     solver         = "HiGHS",                      # "HiGHS" (default) or "Gurobi"
-    market_country = "Spain",                      # None → dummy 1.0 EUR/kWh price
+    market_country = "Spain",                      # None → dummy 0.1 EUR/kWh price
     output_file    = "result.json",                # optional — also keep the JSON on disk
 )
 
@@ -173,7 +173,7 @@ oy = optimize(
     sensors_file  = "data/montcada/inputs/df_predict.json",
     forecast_file = "data/montcada/inputs/dynamics_estimator_results.json",
     pilot         = "Montcada",
-    Hu            = 2,
+    T             = 0.5,
     market_country = None,
     compute_datetime = "2025-07-15T17:00:00+00:00",   # sample data covers July 2025
 )
@@ -196,7 +196,7 @@ config and pass it to `scripts/run_optimize.jl`:
   "sensors_file":     "data/montcada/inputs/df_predict.json",
   "forecast_file":    "data/montcada/inputs/dynamics_estimator_results.json",
   "pilot":            "Montcada",
-  "Hu":               2,
+  "T":                0.5,
   "market_country":   null,
   "compute_datetime": "2025-07-15T17:00:00+00:00",
   "output_file":      "result.json"
@@ -220,7 +220,7 @@ Required keys are `dt_file`, `sensors_file`, `forecast_file`, `pilot` and
 | kwarg | Type | Default | Description |
 |---|---|---|---|
 | `pilot` | `String` | **required** | Building/pilot name: `"Montcada"` or `"Ewh"` (case-sensitive) |
-| `Hu` | `Int` | `24` | Control horizon (future timesteps) |
+| `T` | `Float64` | `24.0` | Control horizon [h]. The number of steps `Hu = T⋅3600/Δt` is computed from it and must be whole; `Hu` is not an argument |
 | `Δt` | `Float64` | `900.0` | Sampling time in seconds |
 | `init_condition` | `Bool` | `false` | Enforce special initial-condition handling |
 | `solver` | `String` | `"HiGHS"` | LP/MILP solver (`"HiGHS"` or `"Gurobi"`) |
@@ -231,7 +231,7 @@ Required keys are `dt_file`, `sensors_file`, `forecast_file`, `pilot` and
 | `slack_penalty` | `Float64` | `1e9` | Cost per K⋅step of violation when `soft_temperature = true`. The default sits far above the energy term, so the band is only left when it has to be; lower it to trade comfort for cost deliberately |
 | `continuous_dynamo` | `Bool` | `true` | Use continuous (`true`) or discrete (`false`) dynamics |
 | `compute_datetime` | `String` \| `ZonedDateTime` | current UTC | Start time of the MPC horizon, e.g. `"2025-07-15T17:00:00+00:00"` |
-| `market_country` | `String` \| `None` | `None` | Country for day-ahead prices; `None` → dummy 1.0 EUR/kWh |
+| `market_country` | `String` \| `None` | `None` | Country for day-ahead prices; `None` → dummy 0.1 EUR/kWh |
 | `variable_Hu` | `Bool` | `false` | Shrink `Hu` to the number of published price slots |
 | `tm_base_url` | `String` | `"http://localhost:9090"` | Trading Manager service URL |
 | `loglevel` | `String` | `"info"` | Log verbosity: `"debug"`, `"info"`, `"warn"`, `"error"` |
@@ -261,7 +261,7 @@ julia> Pkg.add("LibCURL")
 ### `BoundsError: attempt to access N-element Vector`
 
 The MPC horizon extends past the end of your forecast series. Either shorten
-`Hu`, or set `compute_datetime` to a time covered by your data. With the bundled
+`T`, or set `compute_datetime` to a time covered by your data. With the bundled
 sample data this means a timestamp inside July 2025 (see the runnable example
 above).
 
@@ -277,7 +277,7 @@ optimize(..., julia=r"C:\Users\you\AppData\Local\Programs\Julia-1.11\bin\julia.e
 ### Connection errors to the Trading Manager
 
 If no Trading Manager is reachable, run with `market_country=None`. FlexOPTi
-then falls back to a dummy price of 1.0 EUR/kWh, which is fine for testing the
+then falls back to a dummy price of 0.1 EUR/kWh, which is fine for testing the
 pipeline but not for meaningful cost optimization.
 
 ---

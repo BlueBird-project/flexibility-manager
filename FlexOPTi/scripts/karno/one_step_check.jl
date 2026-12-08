@@ -51,8 +51,9 @@ ORIGIN = DateTime(replace(expected["compute_datetime"], "Z" => ""))          # t
 # -- FlexOPTi's options: its defaults, and the five the pilot reads (as the dt's stand-in sets them) --
 o                  = FX.default_code_parameter()
 o.pilot            = FX.Karno()
-o.Hu               = length(PRICES)                                          # 96 × 15 min = 24 h
 o.Δt               = Float64(prices_file["step_s"])                          # 900 s
+o.T                = length(PRICES) * o.Δt / 3600                            # 96 × 15 min = 24 h
+o.Hu               = FX.horizon_steps(o.T, o.Δt)
 o.solver           = "Ipopt"
 o.compute_datetime = ZonedDateTime(ORIGIN, tz"UTC")
 o.time_limit       = 600.0                                                   # the controller step's time budget [s]

@@ -48,7 +48,7 @@ TAG     = Dates.format(ORIGIN, "mmdd_HHMM")
 OUT     = mkpath(joinpath(@__DIR__, "..", "..", "..", "FlexOPTi", "data", "karno", "inputs"))
 
 # -- FlexOPTi's options of the step, and the controller's settings --
-O_STEP   = FO.karno_options(compute_datetime = ORIGIN, Hu = 96, Δt = 900.0, time_limit = 600.0)
+O_STEP   = FO.karno_options(compute_datetime = ORIGIN, T = 24.0, Δt = 900.0, time_limit = 600.0)
 SETTINGS = KM.MPCSettings()                                         # 24 h, 15 min, PLC … + 8
 N_H      = round(Int, SETTINGS.horizon / KM.BLOCK)
 

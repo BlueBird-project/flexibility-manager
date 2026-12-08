@@ -43,16 +43,20 @@ include(joinpath(FLEXOPTI_SRC, "pilots", "karno", "Karno.jl"))
 
 ## 3. Options and one step
 """
-    karno_options(; compute_datetime, Hu = 96, Δt = 900.0, time_limit = 600.0, warm_start = false) -> O
+    karno_options(; compute_datetime, T = 24.0, Δt = 900.0, time_limit = 600.0, warm_start = false) -> O
 
-FlexOPTi's options for a Karno step at `compute_datetime` (UTC): a horizon of `Hu` steps of `Δt` seconds (96 × 15 min =
-24 h), the time budget of the controller step `time_limit` [s], and the warm start from the last output. The solver is
+FlexOPTi's options for a Karno step at `compute_datetime` (UTC): a horizon of `T` hours in steps of `Δt` seconds
+(`Hu = T⋅3600/Δt`, 96 × 15 min = 24 h, as FlexOPTi's `horizon_steps`), the time budget of the controller step `time_limit` [s], and the warm start from the last output. The solver is
 "Ipopt"; the other fields have FlexOPTi's defaults (core/fm_optimize.jl, `default_code_parameter`; they do not matter for
 Karno).
 """
-function karno_options(; compute_datetime::DateTime, Hu::Integer = 96, Δt::Real = 900.0, time_limit::Real = 600.0,
+function karno_options(; compute_datetime::DateTime, T::Real = 24.0, Δt::Real = 900.0, time_limit::Real = 600.0,
                        warm_start::Bool = false)
-    return O(Int(Hu), Float64(Δt), false, Karno(),
+    Hu = T * 3600 / Δt
+    if !isinteger(round(Hu; digits = 9)) || Hu < 1
+        throw(ArgumentError("The horizon T = $T h is not a whole number (≥ 1) of steps Δt = $Δt s."))
+    end
+    return O(round(Int, Hu), Float64(Δt), Float64(T), false, Karno(),
              "info", "combined", "fm.log", true, "Ipopt",
              1e-4, warm_start, 1,
              true,

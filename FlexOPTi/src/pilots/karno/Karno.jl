@@ -35,7 +35,7 @@
 # | parse_digital_twin.jl   | `parse_digital_twin`, `plant_from_digital_twin`: the twin file, its check, the `Plant` |
 # | parse_sensors.jl        | `parse_sensors`, `sensor_raw_table`: the Karno API rows and the raw table of the loaders |
 # | parse_forecasts.jl      | `parse_forecasts`, `forecast_blocks`: the forecast file and its 15-min blocks          |
-# | build_dynamics.jl       | `build_dynamics`, `estimate_plant_state`: the plant and its state now                  |
+# | build_dynamics.jl       | `build_dynamics`, `estimate_plant_state`: the plant and its state at the step          |
 # | mpc_update.jl           | `mpc_update`, `controller_settings`, `horizon_forecast`: one controller step           |
 # | parse_output.jl         | `parse_OPT_output`, `fill_source_datetimes!`: the setpoint batch, the data times       |
 # Times are UTC. Units: m³, h, kW, kWh, °C, €.

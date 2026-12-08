@@ -35,14 +35,14 @@ const COMPUTE_OPT_DATETIME = "2025-07-15T17:00:00+00:00";
     @testset "Parameter Overrides" begin
         # Test that we can override parameters
         result = optimize(TEST_DIGITAL_TWIN_FILE, TEST_SENSORS_FILE, TEST_FORECASTS_FILE;
-                            pilot = FlexOPTi.Montcada(), Hu = 2, solver = "HiGHS", loglevel = "warn", compute_datetime = COMPUTE_OPT_DATETIME)
+                            pilot = FlexOPTi.Montcada(), T = 0.5, solver = "HiGHS", loglevel = "warn", compute_datetime = COMPUTE_OPT_DATETIME)
             
             @test result isa Dict
             @test haskey(result, :OPT_status)
         end
 
     @testset "Constraint Overrides" begin
-        base = (; pilot = "Montcada", Hu = 2, solver = "HiGHS", loglevel = "warn",
+        base = (; pilot = "Montcada", T = 0.5, solver = "HiGHS", loglevel = "warn",
                   compute_datetime = COMPUTE_OPT_DATETIME)
 
         # Non-`O` kwargs reach the pilot constraints (°C in, Kelvin out).
@@ -158,7 +158,7 @@ const COMPUTE_OPT_DATETIME = "2025-07-15T17:00:00+00:00";
     end
 
     @testset "Soft Temperature Constraints" begin
-        base = (; pilot = "Montcada", Hu = 2, solver = "HiGHS", loglevel = "warn",
+        base = (; pilot = "Montcada", T = 0.5, solver = "HiGHS", loglevel = "warn",
                   compute_datetime = COMPUTE_OPT_DATETIME)
 
         hard = optimize(TEST_DIGITAL_TWIN_FILE, TEST_SENSORS_FILE, TEST_FORECASTS_FILE; base...)

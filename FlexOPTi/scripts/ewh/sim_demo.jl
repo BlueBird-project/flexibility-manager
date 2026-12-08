@@ -45,7 +45,8 @@ const TM_BASE_URL = get(ENV, "TM_BASE_URL", get(SETTINGS, "tm_base_url", "http:/
 const OUT_DIR    = joinpath(@__DIR__, "../../data/EWH/outputs")
 
 const Δt_s       = parse(Float64, get(ENV, "DELTA_T", string(get(SETTINGS, "delta_t", 900.0))))
-const Hu         = parse(Int,     get(ENV, "HU",      string(get(SETTINGS, "Hu",      48))))
+const T_HORIZON  = parse(Float64, get(ENV, "T_HORIZON", string(get(SETTINGS, "T", 12.0))))   # horizon [h]
+const Hu         = FlexOPTi.horizon_steps(T_HORIZON, Δt_s)
 const Δt_h       = Δt_s / 3600.0
 const T_AMB      = 18.0        # constant ambient [°C]
 const σ_process  = 0.05        # process noise std [°C] per step
@@ -73,6 +74,7 @@ const pilot = FlexOPTi.Ewh()
 o = FlexOPTi.O(  # not const — compute_datetime advances each step
     Hu,
     Δt_s,
+    T_HORIZON,
     false,
     pilot,
     "warn",

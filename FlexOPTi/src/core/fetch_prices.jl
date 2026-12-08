@@ -207,10 +207,10 @@ published slots available from `o.compute_datetime`.
 """
 function fetch_market_prices(o::O)::Tuple{Vector{Float64}, Symbol}
 
-    # No price specified. Using dummy
+    # No price specified. Using a flat dummy price of 0.1 EUR/kWh (100 EUR/MWh, a typical day-ahead level)
     if o.market_country === nothing
-        dummy_price = 1.0
-        @info """No Market was selected (nothing). Using a dummy price of $(dummy_price) EUR/Wh. 
+        dummy_price = 1e-4   # [EUR/Wh] = 0.1 EUR/kWh
+        @info """No Market was selected (nothing). Using a dummy price of $(1000 * dummy_price) EUR/kWh. 
               To use a market, try calling `optimize(...; market_country={country},...)`.
               For example:
                 julia> FlexOPTi.optimize(dt, sensors, forecasts; market_country=\"Germany\", kwargs...)"""
@@ -226,6 +226,7 @@ function fetch_market_prices(o::O)::Tuple{Vector{Float64}, Symbol}
 
     if o.variable_Hu && !isempty(prices_dict)
         o.Hu = _available_slots(prices_dict, t0, Δt_sec)
+        o.T  = o.Hu * Δt_sec / 3600
         @info "variable_Hu: horizon set to $(o.Hu) steps ($(round(o.Hu * Δt_sec / 3600, digits=1)) h)"
     end
 

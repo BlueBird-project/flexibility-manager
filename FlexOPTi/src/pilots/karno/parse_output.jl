@@ -48,14 +48,15 @@ end
 """
     fill_source_datetimes!(::Karno, oy) -> oy
 
-The times of the data the step used (FlexOPTi's metadata): `:sensors_datetime` the time of the plant state (the last
-sensor row), `:forecasts_datetime` the first forecast block, `:DT_datetime` the digital twin's `"created"` field (empty
+The times of the data the step used (FlexOPTi's metadata): `:sensors_datetime` the last sensor row (the plant state is
+carried forward from it to the step time), `:forecasts_datetime` the first forecast block of the plan (`:forecast_start`
+of `mpc_update`, the block that contains the step time), `:DT_datetime` the digital twin's `metadata.created` (empty
 when it has none).
 """
 function fill_source_datetimes!(::Karno, oy::Dict{Symbol,Any})
     ox = oy[:ox]
-    oy[:sensors_datetime]   = iso_utc(ox.dynamics.time)
-    oy[:forecasts_datetime] = iso_utc(utc_datetime(first(ox.forecast["data"])["timestamp"]))
-    oy[:DT_datetime]        = string(get(ox.digital_twin, "created", ""))
+    oy[:sensors_datetime]   = iso_utc(ox.dynamics.sensors_end)
+    oy[:forecasts_datetime] = iso_utc(oy[:forecast_start])
+    oy[:DT_datetime]        = string(get(ox.digital_twin["metadata"], "created", ""))
     return oy
 end

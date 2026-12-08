@@ -13,7 +13,7 @@
 #   dt_file, sensors_file, forecast_file, pilot, output_file
 #
 # Any other key is forwarded to `optimize` as a keyword argument, so the
-# full kwarg surface (Hu, solver, market_country, ...) is reachable
+# full kwarg surface (T, solver, market_country, ...) is reachable
 # without changing this script.
 
 import Pkg

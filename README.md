@@ -132,7 +132,7 @@ julia --project=FlexOPTi/scripts/ewh FlexOPTi/scripts/ewh/sim_plot.jl
 {
   "pilot":          "Ewh",
   "solver":         "HiGHS",
-  "Hu":             48,
+  "T":              12.0,
   "delta_t":        900.0,
   "retrain_every_h": 168,
   "market_country": "Germany",
@@ -283,7 +283,7 @@ oy = FlexOPTi.optimize(
     "data/EWH/inputs/cold_room_model_continuous.json",
     nothing, nothing;
     pilot    = "Ewh",
-    Hu       = 48,
+    T        = 12.0,
     solver   = "HiGHS",
     loglevel = "info",
 )

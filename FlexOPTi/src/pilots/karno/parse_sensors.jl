@@ -94,12 +94,27 @@ end
 """
     utc_datetime(t) -> DateTime
 
-A time as a UTC DateTime: a DateTime is taken as UTC, a string as ISO 8601 UTC (a trailing "Z" allowed), and anything
-else (FlexOPTi's ZonedDateTime) is converted to UTC.
+A time as a UTC DateTime: a DateTime is taken as UTC, a string as ISO 8601 (no suffix or a trailing "Z": UTC; a
+±hh:mm offset: converted to UTC, "2026-10-28T01:00:00+01:00" → 2026-10-28T00:00:00), and anything else (FlexOPTi's
+ZonedDateTime) is converted to UTC.
 """
 utc_datetime(t::DateTime) = t
-utc_datetime(t::AbstractString) = DateTime(replace(t, "Z" => ""))
 utc_datetime(t) = DateTime(t, Dates.UTC)
+
+function utc_datetime(t::AbstractString)
+    suffix = match(r"(Z|[+-]\d{2}:\d{2})$", t)
+    if suffix === nothing
+        return DateTime(t)
+    end
+    local_time = DateTime(t[1:suffix.offset-1])
+    zone       = suffix.match
+    if zone == "Z"
+        return local_time
+    end
+    sign   = zone[1] == '+' ? 1 : -1
+    offset = Minute(60 * parse(Int, zone[2:3]) + parse(Int, zone[5:6]))
+    return local_time - sign * offset
+end
 
 """
     sensor_raw_table(rows) -> DataFrames.DataFrame

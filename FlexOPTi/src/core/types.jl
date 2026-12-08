@@ -30,11 +30,13 @@ end
 """
 mutable struct O
         
-    O(Hu::Int, init_condition::Bool, MILP::Bool, pilot::String)
+    O(Hu::Int, Δt::Float64, T::Float64, init_condition::Bool, pilot, ...)
 
 Define code parameters
 
-    - Hu::Int : MPC control horizon 
+    - Hu::Int : MPC control horizon in steps, computed from `T` and `Δt` (`Hu = T⋅3600/Δt`)
+    - Δt::Float64 : MPC step [s]
+    - T::Float64 : MPC control horizon [h]
     - init_condition::Bool : Use explicitely initial conditions
 pilot::String : Pilot string identification 
                 "EWH", "Montcada", ...
@@ -49,8 +51,9 @@ pilot::String : Pilot string identification
                 reached, the best solution found so far is returned.
 """
 mutable struct O
-    Hu::Int
-    Δt::Float64
+    Hu::Int                 # horizon [steps], computed from T and Δt
+    Δt::Float64             # step [s]
+    T::Float64              # horizon [h]
     init_condition::Bool
     # name::String
     pilot::Union{String, AbstractBuilding, Nothing}

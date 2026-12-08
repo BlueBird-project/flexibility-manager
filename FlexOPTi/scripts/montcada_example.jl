@@ -19,7 +19,7 @@ forecast_file = joinpath(@__DIR__,"../data/montcada/inputs/forecasts_file.json")
 ## optimize 
 oy = FlexOPTi.optimize(dt_file, sensors_file, forecast_file;
                        pilot = "Montcada",
-                       Hu = 3,
+                       T = 0.75,
                        solver = "HiGHS",
                        market_country = nothing,
                        output_file = "res_montcada_tmp.json",

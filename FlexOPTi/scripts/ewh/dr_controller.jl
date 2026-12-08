@@ -73,8 +73,9 @@ const PILOT              = get(ENV, "PILOT",  get(SETTINGS, "pilot",  "Ewh"))
 const SOLVER             = get(ENV, "SOLVER", get(SETTINGS, "solver", "HiGHS"))
 const Δt_s               = parse(Float64, get(ENV, "DELTA_T",
                                string(get(SETTINGS, "delta_t", 900.0))))
-const Hu                 = parse(Int, get(ENV, "HU",
-                               string(get(SETTINGS, "Hu", 48))))
+const T_HORIZON          = parse(Float64, get(ENV, "T_HORIZON",
+                               string(get(SETTINGS, "T", 12.0))))          # horizon [h]
+const Hu                 = FlexOPTi.horizon_steps(T_HORIZON, Δt_s)
 const N_ROOMS            = 5
 
 # ── Shared state (MPC loop writes, HTTP server reads) ─────────────────────────
@@ -269,7 +270,7 @@ function mpc_loop(db::SQLite.DB)
             @info "[MPC] Calling FlexOPTi.optimize …"
             oy = FlexOPTi.optimize(DT_FILE, sensors_file, forecasts_file;
                 pilot            = PILOT,
-                Hu               = Hu,
+                T                = T_HORIZON,
                 Δt               = Δt_s,
                 solver           = SOLVER,
                 mip_gap          = get(SETTINGS, "mip_gap",      0.01),

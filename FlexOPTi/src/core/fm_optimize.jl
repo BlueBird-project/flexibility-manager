@@ -25,9 +25,13 @@ All keyword arguments override fields of the default options object `O`
 (see `default_code_parameter()`).
 
 ## Core MPC Parameters
-- `Hu::Int`  
-  Control horizon (number of future time steps optimized).
-  Default: `1`.
+- `T::Float64`  
+  Control horizon [h]. The number of steps `Hu = T⋅3600/Δt` is computed from it
+  and must be a whole number. `Hu` itself is not an argument.
+  Default: `24.0`.
+
+- `Δt::Float64`  
+  MPC step [s]. Default: `900.0`.
 
 - `init_condition::Bool`  
   Whether to enforce special initial-condition handling logic.
@@ -90,6 +94,11 @@ single scalar applied over the whole horizon. Unknown keywords throw an
 `ArgumentError`.
 Example (Montcada, °C): `T_low = 21.0, T_high = 26.0, SP_low = 19.0`.
 
+## Warm start
+- `oy_prev::Union{Dict{Symbol,Any}, Nothing}`
+  Output of the previous step, passed to the pilot's `mpc_update` as initial
+  guess when `warm_start = true`. Default: `nothing`.
+
 ## Logging Parameters
 - `loglevel::String`  
   Logging verbosity (`"debug"`, `"info"`, `"warn"`, `"error"`).  
@@ -130,28 +139,35 @@ function optimize(digital_twin_file,
 	# Override defaults from keyword args (kwargs... is a NamedTuple).
 	# Fields of `O` configure the run; anything else is a constraint override
 	# forwarded to the pilot's `build_constraints`.
+	haskey(kwargs, :Hu) && throw(ArgumentError(
+		"`Hu` is computed from the horizon `T` [h] and the step `Δt` [s]: pass `T` instead (e.g. T = 24.0)."))
+	oy_prev = get(kwargs, :oy_prev, nothing)
 	constraint_kwargs = Dict{Symbol, Any}()
 	for (k, v) in kwargs
-        if hasproperty(o, k)
+        if k == :oy_prev
+            continue
+        elseif hasproperty(o, k)
             setproperty!(o, k, v)
         else
             constraint_kwargs[k] = v
         end
     end
+	o.Hu = horizon_steps(o.T, o.Δt)
 
 	# FlexOPTi's logger for this call; the caller's global logger is restored afterwards
 	caller_logger = global_logger()
 	set_logging(o)
 	try
 		return _optimize(o, constraint_kwargs, process_start_datetime,
-		                 digital_twin_file, sensors_file, forecasts_file)
+		                 digital_twin_file, sensors_file, forecasts_file, oy_prev)
 	finally
 		global_logger(caller_logger)
 	end
 end
 
 function _optimize(o::O, constraint_kwargs, process_start_datetime,
-                   digital_twin_file, sensors_file, forecasts_file)
+                   digital_twin_file, sensors_file, forecasts_file,
+                   oy_prev::Union{Dict{Symbol,Any}, Nothing} = nothing)
 
 	# Dispatch to the right pilot
 	if o.pilot === nothing
@@ -174,7 +190,7 @@ function _optimize(o::O, constraint_kwargs, process_start_datetime,
 	isempty(constraint_kwargs) || @info "Constraint overrides: $(join(["$k = $v" for (k, v) in constraint_kwargs], ", "))"
 	constraints = build_constraints(o.pilot; constraint_kwargs...)
 
-	@info "Starting one step optimization: compute_datetime=$(o.compute_datetime), Hu=$(o.Hu), Δt=$(o.Δt) s, " *
+	@info "Starting one step optimization: compute_datetime=$(o.compute_datetime), T=$(o.T) h, Hu=$(o.Hu), Δt=$(o.Δt) s, " *
 	      "soft_temperature=$(o.soft_temperature), use_pv=$(o.use_pv), mip_gap=$(o.mip_gap), milp_horizon=$(o.milp_horizon), time_limit=$(o.time_limit) s"
 
 	# TODO : With the API cach the lattest dynamics in a module digital twin and if the API gives nothing use the lattest catch data
@@ -201,7 +217,7 @@ function _optimize(o::O, constraint_kwargs, process_start_datetime,
 
 	# Pass the configured Params `O` and inputs `OX` to the MPC
 	opt_time = @elapsed begin
-		oy = mpc_update(o.pilot, o, ox) # One step prediction
+		oy = mpc_update(o.pilot, o, ox, oy_prev) # One step prediction
 	end
 	@info "Optimization terminated with status $(oy[:OPT_status]) in $(@sprintf("%.2f", opt_time)) s " *
 	      "(cost = $(oy[:OPT_cost]), gap = $(@sprintf("%.2f", 100*get(oy, :OPT_gap, NaN))) %)."
@@ -220,6 +236,19 @@ end
 
 
 """
+    horizon_steps(T, Δt) -> Int
+
+Number of MPC steps in a horizon of `T` hours with steps of `Δt` seconds.
+Throws an `ArgumentError` if `T` is not a whole number of steps.
+"""
+function horizon_steps(T::Real, Δt::Real)::Int
+	steps = T * 3600 / Δt
+	isinteger(round(steps; digits = 9)) && steps ≥ 1 || throw(ArgumentError(
+		"The horizon T = $T h is not a whole number (≥ 1) of steps Δt = $Δt s."))
+	return round(Int, steps)
+end
+
+"""
   o::O = default_code_parameter()
 
   Create and return the default MPC options structure `O`.
@@ -231,8 +260,9 @@ end
 function default_code_parameter()
 
 	# Code parameters
-	Hu             = 24     # Controller horizon
+	T              = 24.0   # Controller horizon [h]
 	Δt             = 900.0  # Sampling time [seconds]
+	Hu             = horizon_steps(T, Δt) # Controller horizon [steps]
 	init_condition = false
 	pilot          = nothing
 
@@ -278,7 +308,7 @@ function default_code_parameter()
 	# Solver
 	time_limit = Inf # solver time limit [s], no limit by default
 
-	return O(Hu, Δt, init_condition, pilot,
+	return O(Hu, Δt, T, init_condition, pilot,
 		loglevel, logoutput, logfile, log_with_time, solver,
 		mip_gap, warm_start, milp_horizon,
 		continuous_dynamo,

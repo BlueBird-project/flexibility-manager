@@ -18,7 +18,7 @@ sensors_file  = joinpath(@__DIR__,"../data/montcada/inputs/df_predict.json");
 forecast_file = joinpath(@__DIR__,"../data/montcada/inputs/dynamics_estimator_results.json");
  
 ## optimize 
-oy = optimize(dt_file,sensors_file, forecast_file; loglevel="info", Hu = 3, pilot = "Montcada");
+oy = optimize(dt_file,sensors_file, forecast_file; loglevel="info", T = 0.75, pilot = "Montcada");
 
 ## debug 
 using TimeZones
