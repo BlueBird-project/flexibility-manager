@@ -97,6 +97,7 @@ def solve_horizon(
         now: datetime,
         site_max_power_kw: Optional[float] = None,
         pv_forecast: Optional[Mapping[datetime, float]] = None,
+        battery_forecast: Optional[Mapping[datetime, float]] = None,
         charging_efficiency: float = 1.0,
         time_limit_s: float = 10.0,
 ) -> dict:
@@ -109,6 +110,10 @@ def solve_horizon(
                   load are the same problem here). PV energy is free, so only the grid part of
                   each interval is paid for. None = no PV, and then the objective reduces to
                   exactly the EV-only one.
+    battery_forecast: optional free energy in kWh per 15-min slot available from an on-site
+                  battery (already-stored energy; this model does not decide how/when to charge
+                  it). Same accounting as pv_forecast -- the two are simply summed into one
+                  free-energy term, since neither carries state between intervals here.
     site_max_power_kw: optional cap on the total power drawn across all EVs in any interval.
     charging_efficiency: AC/DC conversion loss, as a fraction in (0, 1]. A real charger buys more
                   from the grid than it delivers to the car -- buying `kwh / charging_efficiency`
@@ -129,11 +134,13 @@ def solve_horizon(
 
     grid = build_time_grid(now, max(ev.departure_time for ev in evs),
                            [t for ev in evs for t in (ev.arrival_time, ev.departure_time)])
-    price_of, pv_of = _price_at(prices), _pv_at(pv_forecast)
+    price_of, pv_of, battery_of = _price_at(prices), _pv_at(pv_forecast), _pv_at(battery_forecast)
     price = [price_of(slot_start(iv.start_time)) for iv in grid]
-    # PV is given per 15-min slot; a grid interval can be shorter where a breakpoint splits it
-    pv = [pv_of(slot_start(iv.start_time)) * (iv.duration_seconds / SLOT.total_seconds())
-          for iv in grid]
+    # PV/battery are given per 15-min slot; a grid interval can be shorter where a breakpoint
+    # splits it. Summed here since both are free and neither carries state between intervals.
+    free = [(pv_of(slot_start(iv.start_time)) + battery_of(slot_start(iv.start_time)))
+            * (iv.duration_seconds / SLOT.total_seconds())
+            for iv in grid]
 
     E, T = range(len(evs)), range(len(grid))
     # kwh: energy DELIVERED to the EV -- what the energy-requirement constraint cares about.
@@ -150,12 +157,12 @@ def solve_horizon(
                                    upBound=connected[e, t])
          for e in E for t in T}
 
-    if pv_forecast:
-        # grid_t = max(0, bought_t - pv_t): PV covers what it can, the rest is bought
+    if pv_forecast or battery_forecast:
+        # grid_t = max(0, bought_t - free_t): PV/battery cover what they can, the rest is bought
         g = {t: prob.add_variable(f"g_{t}", lowBound=0) for t in T}
         prob += pulp.lpSum(price[t] * g[t] for t in T)
         for t in T:
-            prob += g[t] >= pulp.lpSum(input_kwh[e, t] * x[e, t] for e in E) - pv[t]
+            prob += g[t] >= pulp.lpSum(input_kwh[e, t] * x[e, t] for e in E) - free[t]
     else:
         prob += pulp.lpSum(input_kwh[e, t] * price[t] * x[e, t] for e in E for t in T)
 
@@ -174,7 +181,7 @@ def solve_horizon(
 
     plan = {k: round(v.value() or 0) for k, v in x.items()}
     bought = [sum(input_kwh[e, t] * plan[e, t] for e in E) for t in T]
-    cost = sum(price[t] * max(0.0, bought[t] - pv[t]) for t in T)
+    cost = sum(price[t] * max(0.0, bought[t] - free[t]) for t in T)
     return {
         "status": status,
         "profile": [
@@ -192,6 +199,7 @@ def mpc_decide(
         now: datetime,
         site_max_power_kw: Optional[float] = None,
         pv_forecast: Optional[Mapping[datetime, float]] = None,
+        battery_forecast: Optional[Mapping[datetime, float]] = None,
         charging_efficiency: float = 1.0,
         time_limit_s: float = 10.0,
 ) -> dict:
@@ -201,7 +209,7 @@ def mpc_decide(
     new EV arriving) with the then-current set of connected EVs; the rest of this call's plan is
     provisional and gets recomputed then, not carried over.
     """
-    result = solve_horizon(evs, prices, now, site_max_power_kw, pv_forecast,
+    result = solve_horizon(evs, prices, now, site_max_power_kw, pv_forecast, battery_forecast,
                            charging_efficiency, time_limit_s)
     if not result["profile"]:
         return {"status": result["status"], "start": None, "end": None, "decisions": {}}

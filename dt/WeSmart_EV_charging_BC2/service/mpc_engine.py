@@ -18,6 +18,9 @@ Configuration comes from the environment, so no trained model is needed:
     MPC_PRICE_QUARTERS      how many consecutive 15-min prices a request must send (default 96 = 24 h)
     MPC_PV_QUARTERS         same for the PV forecast (default 96); ignored unless MPC_HAS_PV
     MPC_HAS_PV              1 to require a `pv_forecast` (net of building consumption)
+    MPC_BATTERY_QUARTERS    same for the battery forecast (default 96); ignored unless MPC_HAS_BATTERY
+    MPC_HAS_BATTERY         1 to require a `battery_forecast` (free kWh available from storage;
+                            this service does not decide how/when the battery itself is charged)
     MPC_DEFAULT_POWER_KW    charging power when a station does not state its own (default 9.0)
     MPC_SITE_MAX_POWER_KW   optional cap on total power across all EVs (unset = no cap)
     MPC_CHARGING_EFFICIENCY AC/DC conversion loss, in (0, 1] (default 1.0 = no loss modelled)
@@ -55,6 +58,7 @@ class MpcBundle:
     """Answers /decide by solving one MPC step. No model, no weights, no torch."""
 
     def __init__(self, price_quarters: int = 96, pv_quarters: int = 96, has_pv: bool = False,
+                 battery_quarters: int = 96, has_battery: bool = False,
                  default_power_kw: float = 9.0, site_max_power_kw: float | None = None,
                  charging_efficiency: float = 1.0, time_limit_s: float = 10.0,
                  price_api_base: str | None = None, price_market_id: int = 2):
@@ -63,6 +67,8 @@ class MpcBundle:
         self.price_quarters = price_quarters
         self.pv_quarters = pv_quarters
         self.has_pv = has_pv
+        self.battery_quarters = battery_quarters
+        self.has_battery = has_battery
         self.default_power_kw = default_power_kw
         self.site_max_power_kw = site_max_power_kw
         self.charging_efficiency = charging_efficiency
@@ -75,6 +81,8 @@ class MpcBundle:
         return cls(price_quarters=_env_int("MPC_PRICE_QUARTERS", 96),
                    pv_quarters=_env_int("MPC_PV_QUARTERS", 96),
                    has_pv=os.environ.get("MPC_HAS_PV", "0").lower() in ("1", "true", "yes"),
+                   battery_quarters=_env_int("MPC_BATTERY_QUARTERS", 96),
+                   has_battery=os.environ.get("MPC_HAS_BATTERY", "0").lower() in ("1", "true", "yes"),
                    default_power_kw=_env_float("MPC_DEFAULT_POWER_KW", 9.0),
                    site_max_power_kw=_env_float("MPC_SITE_MAX_POWER_KW", None),
                    charging_efficiency=_env_float("MPC_CHARGING_EFFICIENCY", 1.0),
@@ -108,6 +116,13 @@ class MpcBundle:
             pv = self._series(payload.get("pv_forecast"), "pv_forecast", self.pv_quarters, now)
         elif payload.get("pv_forecast"):
             raise StateBuilderError("this service is configured without PV; drop 'pv_forecast'")
+        battery = None
+        if self.has_battery:
+            battery = self._series(payload.get("battery_forecast"), "battery_forecast",
+                                   self.battery_quarters, now)
+        elif payload.get("battery_forecast"):
+            raise StateBuilderError(
+                "this service is configured without a battery; drop 'battery_forecast'")
 
         evs, ids = [], []
         for i, st in enumerate(stations):
@@ -144,7 +159,8 @@ class MpcBundle:
         charge = {sid: 0 for sid in ids}
         if evs:  # no connected EV that needs energy -> nothing to solve, everything stays 0
             result = mpc_decide(evs, prices, now, site_max_power_kw=self.site_max_power_kw,
-                                pv_forecast=pv, charging_efficiency=self.charging_efficiency,
+                                pv_forecast=pv, battery_forecast=battery,
+                                charging_efficiency=self.charging_efficiency,
                                 time_limit_s=self.time_limit_s)
             decisions = result.get("decisions") or {}
             if not decisions:
@@ -243,6 +259,8 @@ class MpcBundle:
             "prices_required": self.price_quarters,
             "has_pv": self.has_pv,
             "pv_required": self.pv_quarters if self.has_pv else 0,
+            "has_battery": self.has_battery,
+            "battery_required": self.battery_quarters if self.has_battery else 0,
             "interval_minutes": INTERVAL_MINUTES,
             "site_max_power_kw": self.site_max_power_kw,
             "charging_efficiency": self.charging_efficiency,

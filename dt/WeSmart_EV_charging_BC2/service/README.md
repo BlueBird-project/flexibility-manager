@@ -36,8 +36,11 @@ ENGINE=mpc MPC_HAS_PV=1 python -m service.inference_server
 ```
 
 Configuration (all optional): `MPC_HAS_PV`, `MPC_PRICE_QUARTERS` (96), `MPC_PV_QUARTERS` (96),
-`MPC_DEFAULT_POWER_KW` (9.0), `MPC_SITE_MAX_POWER_KW` (unset), `MPC_CHARGING_EFFICIENCY` (1.0),
-`MPC_TIME_LIMIT_S` (10), plus `HOST` / `PORT`.
+`MPC_HAS_BATTERY`, `MPC_BATTERY_QUARTERS` (96), `MPC_DEFAULT_POWER_KW` (9.0),
+`MPC_SITE_MAX_POWER_KW` (unset), `MPC_CHARGING_EFFICIENCY` (1.0), `MPC_TIME_LIMIT_S` (10), plus
+`HOST` / `PORT`. `MPC_HAS_BATTERY` works exactly like `MPC_HAS_PV` — a `battery_forecast` series of
+free kWh available per quarter-hour from an already-charged battery. This service only *uses* that
+energy against EV demand; it does not decide when the battery itself gets charged.
 
 ### Fetching prices from the Trading Manager
 
@@ -78,6 +81,8 @@ Returns the configuration, so a caller can self-check before wiring up the real 
   "prices_required": 96,
   "has_pv": true,
   "pv_required": 96,
+  "has_battery": false,
+  "battery_required": 0,
   "interval_minutes": 15,
   "site_max_power_kw": null,
   "charging_efficiency": 1.0,
@@ -101,7 +106,8 @@ One decision for one 15-minute interval.
     {"station_id": 3, "present": 1, "remaining_kwh": 4.0, "hours_to_departure": 1.0, "max_power_kw": 11.0}
   ],
   "prices": [0.142, 0.138, "... 96 values ..."],
-  "pv_forecast": [0.0, 0.0, "... 96 values, only when has_pv ..."]
+  "pv_forecast": [0.0, 0.0, "... 96 values, only when has_pv ..."],
+  "battery_forecast": [0.0, 1.5, "... 96 values, only when has_battery ..."]
 }
 ```
 `prices` may be omitted if the container has `PRICE_API_BASE` set (see above) — the service then
@@ -116,6 +122,7 @@ fetches them from the Trading Manager instead of requiring the caller to supply 
 | `stations[].max_power_kw` | Optional per-station charging power; defaults to `power_kw` from `/health`. |
 | `prices` | €/kWh, consecutive **quarter-hour** values starting at `timestamp`, exactly `prices_required` of them. Belgian day-ahead prices are hourly — repeat each hourly value 4×. Beyond the supplied window the last price is held flat. Optional if `PRICE_API_BASE` is set — the service fetches them itself. |
 | `pv_forecast` | kWh of solar available for EV charging per quarter-hour, same length and convention, required when `/health` reports `has_pv: true` and rejected otherwise. For the **building-load** setup send production **minus** consumption, floored at 0 — that is the only difference between EV+PV and EV+PV+load. Beyond the supplied window solar is assumed 0. |
+| `battery_forecast` | kWh available from an on-site battery per quarter-hour, same length/convention, required when `/health` reports `has_battery: true` and rejected otherwise. Free energy, summed with `pv_forecast` before anything is bought from the grid. This service only consumes it — it does not decide when the battery is charged. |
 
 **Response:**
 ```json
